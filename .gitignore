@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.lnk
+*.log
+*.etl
+*.dmp
+*.zip
+publish/
