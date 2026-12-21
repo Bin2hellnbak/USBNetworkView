@@ -1,0 +1,92 @@
+name: One-time setup package
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/setup-once.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.event.before == 'a76e4c9b593e29cf8198a493dcd5aa401b235336'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a76e4c9b593e29cf8198a493dcd5aa401b235336
+          persist-credentials: false
+      - name: Verify pinned inputs and build Setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          function Download-Verified($url,$name,$hash) {
+            Invoke-WebRequest $url -OutFile $name
+            if ((Get-FileHash $name).Hash -ne $hash) { throw "Unexpected hash for $name" }
+          }
+          Download-Verified 'https://github.com/Bin2hellnbak/USBNetworkView/releases/download/v1.1.0/USBNetworkView-1.1.0-win-x64-portable.zip' portable.zip fd1fa582823beab092dbd446efd301f8cc7b77a33831191bd3e26bd20ba9a1f0
+          Download-Verified 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' compiler.exe a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c
+          [IO.Compression.ZipFile]::ExtractToDirectory("$pwd\portable.zip","$pwd\bin\installer-input")
+          $setup=Start-Process "$pwd\compiler.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CURRENTUSER /DIR=C:\InnoBuild' -Wait -PassThru
+          if ($setup.ExitCode) { throw "Compiler setup failed: $($setup.ExitCode)" }
+          & 'C:\InnoBuild\ISCC.exe' /Qp installer\USBNetworkView.iss
+          if ($LASTEXITCODE) { throw "Compilation failed." }
+      - name: Install, verify shortcut and files, then uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe="$pwd\bin\installer-output\USBNetworkView-1.1.0-Setup.exe"
+          $flags='/VERYSILENT /NORESTART /SP- /SUPPRESSMSGBOXES'
+          $result=Start-Process $exe -ArgumentList $flags -Wait -PassThru
+          if ($result.ExitCode) { throw "Setup error $($result.ExitCode)" }
+          $dir="$env:LOCALAPPDATA\Programs\USBNetworkView"
+          $link=Join-Path ([Environment]::GetFolderPath('Programs')) 'USBNetworkView.lnk'
+          if (!(Test-Path $link)) { throw "Missing Start menu shortcut." }
+          $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($link)
+          if ($shortcut.TargetPath -ne "$dir\USBNetworkView.exe") { throw 'Broken shortcut.' }
+          $inputPath=(Resolve-Path bin\installer-input).Path
+          $files=Get-ChildItem $inputPath -File -Recurse | Where-Object Name -ne 'START HERE.txt'
+          foreach ($f in $files) {
+            $path=Join-Path $dir ([IO.Path]::GetRelativePath($inputPath,$f.FullName))
+            if ((Get-FileHash $f.FullName).Hash -ne (Get-FileHash $path).Hash) { throw "Mismatch $path" }
+          }
+          Write-Host "Verified $($files.Count) installed files."
+          $result=Start-Process "$dir\unins000.exe" -ArgumentList $flags -Wait -PassThru
+          if ($result.ExitCode -or (Test-Path "$dir\USBNetworkView.exe") -or (Test-Path $link)) { throw 'Uninstall verification failed.' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: bin/installer-output/USBNetworkView-1.1.0-Setup.exe
+          if-no-files-found: error
+          retention-days: 1
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 6
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+      - name: Attach Setup to existing release without overwriting assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=USBNetworkView-1.1.0-Setup.exe
+          gh release view v1.1.0 --repo "$GITHUB_REPOSITORY" --json body -q .body > existing.md
+          gh release upload v1.1.0 "$file" --repo "$GITHUB_REPOSITORY"
+          digest=$(sha256sum "$file" | cut -d ' ' -f1)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v1.1.0" --jq '.assets[] | select(.name=="USBNetworkView-1.1.0-Setup.exe") | .digest')" = "sha256:$digest"
+          cat > notes.md <<'EOF'
+          ## [Download USBNetworkView Setup for Windows 11 x64](https://github.com/Bin2hellnbak/USBNetworkView/releases/download/v1.1.0/USBNetworkView-1.1.0-Setup.exe)
+
+          **Recommended for new users.** Open Setup and click **Install**. USBNetworkView opens automatically. Find it in Start next time. No separate runtime installation is needed. Windows may flag the unsigned installer.
+
+          Install only once. If you already use the portable edition, you can keep using it.
+
+          EOF
+          echo "Setup SHA-256: $digest" >> notes.md
+          echo >> notes.md
+          sed 's/[*][*]New user?[*][*]/**Prefer a portable ZIP?**/' existing.md >> notes.md
+          gh release edit v1.1.0 --repo "$GITHUB_REPOSITORY" --notes-file notes.md
