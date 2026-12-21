@@ -9,6 +9,12 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Use a three-part project vers
 $publish = Join-Path $PSScriptRoot 'bin/UpdateBuild'
 dotnet publish $project -c Release -r win-x64 --self-contained true -p:WindowsAppSDKSelfContained=true -p:DebugType=None -o $publish
 if ($LASTEXITCODE) { throw 'Publish failed.' }
+# Both public portable baselines use WinRT.Runtime 2.3.1. An SDK change can
+# silently produce a patch referencing assemblies absent on older machines.
+$winrt = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $publish 'WinRT.Runtime.dll'))
+if ($winrt.Version.ToString() -ne '2.3.1.0') {
+    throw 'Incompatible WinRT runtime. Do not distribute this build as a core1 update.'
+}
 $dll = Join-Path $publish 'USBNetworkView.dll'
 $identity = [Reflection.AssemblyName]::GetAssemblyName($dll)
 if ($identity.Name -ne 'USBNetworkView' -or $identity.Version.ToString() -ne "$version.0") {
