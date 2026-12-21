@@ -41,7 +41,7 @@ jobs:
           $changes = git diff --name-only $baseline HEAD
           if ($LASTEXITCODE) { throw 'Cannot check portable files.' }
           foreach ($path in $changes) {
-            if ($path -cnotmatch '^(.*\.cs|USBNetworkView\.csproj|README\.md|Build-Update\.ps1|\.gitignore|\.github/workflows/portable-update\.yml)$') {
+            if ($path -cnotmatch '^(.*\.cs|USBNetworkView\.csproj|README\.md|installer/USBNetworkView\.iss|Build-Update\.ps1|\.gitignore|\.github/workflows/portable-update\.yml)$') {
               throw "A DLL patch cannot deliver changes to $path."
             }
           }
@@ -88,7 +88,7 @@ jobs:
           cat > notes.md <<'EOF'
           **Already using 1.1.0 or later?** Open Updates, choose Check now, then Restart now. If traffic monitoring is elevated, reopen the app normally first.
 
-          **New user?** [Download the full Windows x64 portable app](https://github.com/Bin2hellnbak/USBNetworkView/releases/download/v1.1.0/USBNetworkView-1.1.0-win-x64-portable.zip), extract it and run USBNetworkView.exe. It will pick up this update.
+          **New user?** [Download USBNetworkView Setup](https://github.com/Bin2hellnbak/USBNetworkView/releases/download/v1.1.0/USBNetworkView-1.1.0-Setup.exe) and click Install. The app will pick up this update automatically.
 
           **Using 1.0.0?** Close the app and extract the attached core1 update into the existing app folder, replacing USBNetworkView.dll. The patch alone is not a standalone app.
           EOF
