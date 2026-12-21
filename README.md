@@ -54,12 +54,14 @@ The default build is unpackaged and framework-dependent. To use it on another PC
 
 ## Publishing small updates
 
-For a code-only update compatible with the original portable runtime, bump the three-part Version in USBNetworkView.csproj, commit the source and run the following from the repository root with PowerShell 7 and the .NET 10 SDK.
+Use this process only for code changes that work with the existing portable runtime. A patch contains the complete USBNetworkView.dll and can take users straight from any compatible version to the latest one.
 
-```powershell
-./Build-Update.ps1
-```
+1. Increase the three-part Version in USBNetworkView.csproj. Test on a copy of the portable app. Leave the original runtime and the Windows SDK reference unchanged.
+2. Push a commit to main with the exact message `Release USBNetworkView v1.1.1`, substituting the new version. The version must match the project. Use `Release USBNetworkView v1.1.1 [dry run]` to test the build without publishing. After a dry run, a new commit with the exact release message can publish the same source.
+3. Check [Portable update](https://github.com/Bin2hellnbak/USBNetworkView/actions/workflows/portable-update.yml). The Windows job validates the project against the supported runtime and checks the patch contents. Only the release job can publish. It rejects older or duplicate versions and uploads just the patch to GitHub Releases.
 
-Test the ZIP in bin/updates on a copy of the portable app. Attach just that ZIP, with its generated filename, to a new stable GitHub release tagged with v and the project version (for example, v1.1.1). Make it the latest release. Link new users to the full portable download above. Existing users receive the cumulative patch directly from GitHub.
+Normal commits do not publish anything. Never use the patch workflow to ship runtime, native library, icon or external asset changes. Those need a separately tested full portable build and a new compatibility identifier.
 
-The core1 name is a compatibility promise. If you change native files, external assets, runtime packages or dependencies, publish a new full portable build and change the compatibility name in both the app and packaging script. Do not publish a core1 patch for an incompatible build.
+### Manual fallback
+
+From the repository root in PowerShell 7 with the .NET 10 SDK, run `./Build-Update.ps1`. It cleans up its temporary build and leaves a verified ZIP in `bin/updates`. Test the patch, then attach only the matching `USBNetworkView-<version>-win-x64-core1-update.zip` to a [new stable release](https://github.com/Bin2hellnbak/USBNetworkView/releases/new) tagged `v<version>` at the tested commit. Keep the generated filename, make the release latest and link new users to the full portable ZIP above.

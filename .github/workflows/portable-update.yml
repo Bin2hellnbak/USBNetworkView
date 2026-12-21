@@ -1,0 +1,98 @@
+name: Portable update
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: usbnetworkview-portable-release
+  cancel-in-progress: false
+jobs:
+  build:
+    if: startsWith(github.event.head_commit.message, 'Release USBNetworkView v')
+    runs-on: windows-2025
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+      publish: ${{ steps.validate.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate release intent and core1 compatibility
+        id: validate
+        shell: pwsh
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          $version = ([xml](Get-Content USBNetworkView.csproj -Raw)).Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version.' }
+          $marker = "Release USBNetworkView v$version"
+          $message = $env:MESSAGE.TrimEnd()
+          if ($message -cne $marker -and $message -cne "$marker [dry run]") { throw 'Release message and project version must match.' }
+          $baseline = '77fd240f5603067445fab1a0a29c3831e9134581'
+          $baseProject = (git show "${baseline}:USBNetworkView.csproj") -join "`n"
+          if ($LASTEXITCODE) { throw 'Missing compatibility baseline.' }
+          $current = (Get-Content USBNetworkView.csproj) -join "`n"
+          if ($baseProject.Replace('<Version>1.1.0</Version>',"<Version>$version</Version>") -cne $current) {
+            throw 'Project dependencies or settings changed. Review the portable runtime before releasing.'
+          }
+          $changes = git diff --name-only $baseline HEAD
+          if ($LASTEXITCODE) { throw 'Cannot check portable files.' }
+          foreach ($path in $changes) {
+            if ($path -cnotmatch '^(.*\.cs|USBNetworkView\.csproj|README\.md|Build-Update\.ps1|\.gitignore|\.github/workflows/portable-update\.yml)$') {
+              throw "A DLL patch cannot deliver changes to $path."
+            }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "publish=$(if ($message -ceq $marker) { 'yes' } else { 'no' })" >> $env:GITHUB_OUTPUT
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and verify the one-file update
+        shell: pwsh
+        run: ./Build-Update.ps1
+      - uses: actions/upload-artifact@v4
+        if: steps.validate.outputs.publish == 'yes'
+        with:
+          name: patch
+          path: bin/updates/*-core1-update.zip
+          if-no-files-found: error
+          retention-days: 1
+  release:
+    needs: build
+    if: needs.build.outputs.publish == 'yes'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: patch
+      - name: Publish a new stable patch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          file="USBNetworkView-$VERSION-win-x64-core1-update.zip"
+          test "$(unzip -Z1 "$file")" = USBNetworkView.dll
+          unzip -tq "$file"
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$latest" != "v$VERSION"
+          test "$(printf '%s\n' "$latest" "v$VERSION" | sort -V | tail -1)" = "v$VERSION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          cat > notes.md <<'EOF'
+          **Already using 1.1.0 or later?** Open Updates, choose Check now, then Restart now. If traffic monitoring is elevated, reopen the app normally first.
+
+          **New user?** [Download the full Windows x64 portable app](https://github.com/Bin2hellnbak/USBNetworkView/releases/download/v1.1.0/USBNetworkView-1.1.0-win-x64-portable.zip), extract it and run USBNetworkView.exe. It will pick up this update.
+
+          **Using 1.0.0?** Close the app and extract the attached core1 update into the existing app folder, replacing USBNetworkView.dll. The patch alone is not a standalone app.
+          EOF
+          echo >> notes.md
+          echo "SHA-256: $(sha256sum "$file" | cut -d ' ' -f1)" >> notes.md
+          gh release create "v$VERSION" "$file" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "USBNetworkView $VERSION — Portable update" --notes-file notes.md --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[] | select(.name=="'"${file}"'") | .digest')" = "sha256:$(sha256sum "$file" | cut -d ' ' -f1)"
