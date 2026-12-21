@@ -2,15 +2,23 @@
 
 USBNetworkView is a small WinUI 3 app for Windows 11 x64. It shows how USB devices connect to your PC and which devices share a hub. Plugging in or removing a device updates the map automatically.
 
-## Download and update
+## Install on Windows 11 x64
 
-[Download the Windows 11 x64 portable ZIP](https://github.com/Bin2hellnbak/USBNetworkView/releases/download/v1.1.0/USBNetworkView-1.1.0-win-x64-portable.zip). Extract the entire ZIP to a writable folder and open **USBNetworkView.exe**. Keep the files together. The app checks for newer compatible releases after opening.
+**[Download USBNetworkView Setup](https://github.com/Bin2hellnbak/USBNetworkView/releases/download/v1.1.0/USBNetworkView-1.1.0-Setup.exe)**
 
-**Already using v1.0.0?** Close the app and extract the [small one-time updater patch](https://github.com/Bin2hellnbak/USBNetworkView/releases/download/v1.1.0/USBNetworkView-1.1.0-win-x64-core1-update.zip) into the same folder as USBNetworkView.exe. Replace USBNetworkView.dll and reopen the app. This patch needs your existing portable installation.
+Open the downloaded file and click **Install**. USBNetworkView opens automatically. Next time, find it in **Start**. Setup includes the required runtimes and installs for your Windows account. You can uninstall it from **Settings → Apps → Installed apps**.
+
+The installer is unsigned, so Windows may show a publisher warning. The optional **Start traffic** feature may request administrator approval.
+
+### Other download options
+
+- **[Portable ZIP](https://github.com/Bin2hellnbak/USBNetworkView/releases/download/v1.1.0/USBNetworkView-1.1.0-win-x64-portable.zip)** — Extract everything to a writable folder and open **USBNetworkView.exe**. Keep the files together.
+- **Already on v1.1.0 or later?** Keep using your current copy. Both editions support the same small updates.
+- **[One-time patch for v1.0.0](https://github.com/Bin2hellnbak/USBNetworkView/releases/download/v1.1.0/USBNetworkView-1.1.0-win-x64-core1-update.zip)** — Close the app, extract the patch beside the existing USBNetworkView.exe, replace USBNetworkView.dll and reopen the app. This patch requires an existing copy.
 
 ### How updates work
 
-- Starting with 1.1.0, the portable app checks this repository’s latest stable GitHub release at startup and every six hours. Open **Updates** to check manually, pause automatic updates or restart when ready. Checks contact GitHub and send no USB device information.
+- Starting with 1.1.0, the app checks this repository’s latest stable GitHub release at startup and every six hours. Open **Updates** to check manually, pause automatic updates or restart when ready. Checks contact GitHub and send no USB device information.
 - Compatible updates replace one file, USBNetworkView.dll. Each patch contains the latest app code so you can skip versions. The runtime and all other files stay in place. Monitoring sessions running as administrator skip automatic updates. Open the app normally to update.
 - The updater trusts this GitHub repository over HTTPS. It checks the SHA-256 digest from GitHub’s release metadata, the archive contents and the assembly name and version. This integrity check is not an independent publisher signature. The previous file is kept as USBNetworkView.dll.previous. To roll back, close the app, create an empty .disable-auto-update file in the folder, and restore the previous file as USBNetworkView.dll.
 - If a release needs a different runtime or additional files, the app directs you to GitHub for a fresh portable download. It never automatically downloads the full ZIP.
