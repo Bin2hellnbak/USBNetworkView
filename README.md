@@ -2,6 +2,20 @@
 
 USBNetworkView is a small WinUI 3 app for Windows 11 x64. It shows how USB devices connect to your PC and which devices share a hub. Plugging in or removing a device updates the map automatically.
 
+## Download and update
+
+[Download the Windows 11 x64 portable ZIP](https://github.com/Bin2hellnbak/USBNetworkView/releases/download/v1.1.0/USBNetworkView-1.1.0-win-x64-portable.zip). Extract the entire ZIP to a writable folder and open **USBNetworkView.exe**. Keep the files together. The app checks for newer compatible releases after opening.
+
+**Already using v1.0.0?** Close the app and extract the [small one-time updater patch](https://github.com/Bin2hellnbak/USBNetworkView/releases/download/v1.1.0/USBNetworkView-1.1.0-win-x64-core1-update.zip) into the same folder as USBNetworkView.exe. Replace USBNetworkView.dll and reopen the app. This patch needs your existing portable installation.
+
+### How updates work
+
+- Starting with 1.1.0, the portable app checks this repository’s latest stable GitHub release at startup and every six hours. Open **Updates** to check manually, pause automatic updates or restart when ready. Checks contact GitHub and send no USB device information.
+- Compatible updates replace one file, USBNetworkView.dll. Each patch contains the latest app code so you can skip versions. The runtime and all other files stay in place. Monitoring sessions running as administrator skip automatic updates. Open the app normally to update.
+- The updater trusts this GitHub repository over HTTPS. It checks the SHA-256 digest from GitHub’s release metadata, the archive contents and the assembly name and version. This integrity check is not an independent publisher signature. The previous file is kept as USBNetworkView.dll.previous. To roll back, close the app, create an empty .disable-auto-update file in the folder, and restore the previous file as USBNetworkView.dll.
+- If a release needs a different runtime or additional files, the app directs you to GitHub for a fresh portable download. It never automatically downloads the full ZIP.
+
+
 ## Explore your USB connections
 
 - **Tree** shows the PC, root hubs, downstream hubs and devices. Click a hub to collapse or expand its branch. Click a device to see its hardware identifiers.
@@ -37,3 +51,15 @@ dotnet build -c Release
 ```
 
 The default build is unpackaged and framework-dependent. To use it on another PC, copy the entire output folder and install the matching x64 .NET 10 and Windows App runtimes.
+
+## Publishing small updates
+
+For a code-only update compatible with the original portable runtime, bump the three-part Version in USBNetworkView.csproj, commit the source and run the following from the repository root with PowerShell 7 and the .NET 10 SDK.
+
+```powershell
+./Build-Update.ps1
+```
+
+Test the ZIP in bin/updates on a copy of the portable app. Attach just that ZIP, with its generated filename, to a new stable GitHub release tagged with v and the project version (for example, v1.1.1). Make it the latest release. Link new users to the full portable download above. Existing users receive the cumulative patch directly from GitHub.
+
+The core1 name is a compatibility promise. If you change native files, external assets, runtime packages or dependencies, publish a new full portable build and change the compatibility name in both the app and packaging script. Do not publish a core1 patch for an incompatible build.

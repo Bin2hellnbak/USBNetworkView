@@ -73,7 +73,8 @@ sealed partial class MapWindow : Window
         page.RowDefinitions.Add(new(){Height=GridLength.Auto});
         page.RowDefinitions.Add(new(){Height=GridLength.Auto});
         page.RowDefinitions.Add(new(){Height=new GridLength(1,GridUnitType.Star)});
-        var header=Line(0,-1,-1);
+        var header=Line(0,-1,-1,-1);
+        SetupUpdates(header);
         var title=new StackPanel{Spacing=3};
         title.Children.Add(Text("USB connections",27,true));
         summary.Opacity=.72;
