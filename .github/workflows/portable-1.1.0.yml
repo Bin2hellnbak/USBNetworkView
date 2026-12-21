@@ -1,0 +1,70 @@
+name: One-time USBNetworkView 1.1.0 release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/portable-1.1.0.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.event.before == '443688333a172fc98ca711401f676acb0156e462'
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 443688333a172fc98ca711401f676acb0156e462
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build the update and the portable edition
+        shell: pwsh
+        run: |
+          ./Build-Update.ps1 -OutputDirectory "$pwd/release"
+          $dir = "$pwd/bin/UpdateBuild"
+          foreach ($file in 'USBNetworkView.exe','coreclr.dll','Microsoft.UI.Xaml.dll','Microsoft.WindowsAppRuntime.dll','usb.ico') {
+            if (!(Test-Path "$dir/$file")) { throw "Missing $file" }
+          }
+          @'
+          USBNetworkView 1.1.0 for Windows 11 x64
+          Extract the entire folder and run USBNetworkView.exe.
+          Updates checks GitHub and downloads compatible app-only patches.
+          Optional live traffic monitoring may require administrator access.
+          https://github.com/Bin2hellnbak/USBNetworkView
+          '@ | Set-Content "$dir/START HERE.txt"
+          [IO.Compression.ZipFile]::CreateFromDirectory($dir,"$pwd/release/USBNetworkView-1.1.0-win-x64-portable.zip")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: release/*.zip
+          retention-days: 1
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+      - name: Publish the stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          patch=USBNetworkView-1.1.0-win-x64-core1-update.zip
+          full=USBNetworkView-1.1.0-win-x64-portable.zip
+          unzip -tq "$patch"
+          unzip -tq "$full"
+          test "$(unzip -Z1 "$patch")" = "USBNetworkView.dll"
+          cmp <(unzip -p "$full" USBNetworkView.dll) <(unzip -p "$patch" USBNetworkView.dll)
+          cat > notes.md <<'EOF'
+          **Already have the v1.0.0 portable app?** Close it. Download **USBNetworkView-1.1.0-win-x64-core1-update.zip** and extract USBNetworkView.dll into your existing app folder, replacing the old copy. Open the app again. This one-time step enables automatic updates.
+
+          **New user?** Download **USBNetworkView-1.1.0-win-x64-portable.zip**, extract everything and run USBNetworkView.exe. No installer is required.
+
+          The new Updates menu checks GitHub at startup and every six hours. Compatible releases replace just the app DLL and keep a backup. Restart when convenient. Open Updates to check manually or turn automatic updates off. Updates are paused when running as administrator.
+
+          **SHA-256 checksums**
+          EOF
+          sha256sum "$patch" "$full" | sed 's/^/    /' >> notes.md
+          gh release create v1.1.0 "$patch" "$full" --repo "$GITHUB_REPOSITORY" --target 443688333a172fc98ca711401f676acb0156e462 --title "USBNetworkView 1.1.0 — Portable automatic updates" --notes-file notes.md
